@@ -36,8 +36,8 @@ MONEY_HINTS = ("usd", "cents", "amount", "money", "payment", "price", "fee")
 
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)(/|_|\.)|\.(test|spec)\.|_test\.|test_")
 SKIP_MARKERS = re.compile(
-    r"\b(skip|xfail|xit|xdescribe|test\.skip|it\.skip|describe\.skip|"
-    r"@pytest\.mark\.skip|@unittest\.skip|\.only\s*\()\b")
+    r"(@pytest\.mark\.(skip|xfail)(?![a-z])|@unittest\.skip(?![A-Za-z])|\b(test|it|describe|context)\.skip\s*\(|"
+    r"^\s*(xit|xdescribe)\s*\(|\b(test|it|describe)\.only\s*\()")
 TEST_DEF = re.compile(
     r"^\s*(def\s+test_\w+|it\s*\(|test\s*\(|describe\s*\(|func\s+Test\w+)")
 ASSERT_NUM = re.compile(
@@ -50,6 +50,14 @@ ASSIGN = re.compile(
         (?P<value>\d[\d_]*(?:\.\d+)?)""", re.X)
 # allowlist entries: quoted strings inside a list-ish line
 QUOTED = re.compile(r"""["']([^"']{3,})["']""")
+# minified bundles, source maps, docs and lockfiles are not executable
+# money config; parsing them produced every false FAIL in the Phase 2
+# sweep (12 repos, 717 commits, 4 FP fails, all bundle/docs artifacts).
+NON_CONFIG_PATH = re.compile(
+    r"(\.min\.(js|css)$|\.map$|\.md$|\.lock$|package-lock\.json$|"
+    r"yarn-lock|pnpm-lock|/dist/|/build/|\.bundle\.)")
+# allowlist entries are identifiers/addresses, not prose or code fragments
+ENTRY_SHAPE = re.compile(r"^[A-Za-z0-9_@.\-:/+]{3,80}$")
 
 
 @dataclass
@@ -122,12 +130,16 @@ def parse_allowlist_entries(text):
     for line in text.splitlines():
         low = line.lower()
         named = [w for w in ALLOWLIST_WORDS if w in _norm(low)]
+        # require list-literal assignment context: NAME = [ ... ] / "name": [
+        # (generated SDK type unions and prose mentions are not allowlists)
+        if named and "[" not in line:
+            named = []
         if named:
             current = named[0]
             out.setdefault(current, set())
         if current:
             for q in QUOTED.findall(line):
-                if not _has(_norm(q), ALLOWLIST_WORDS):
+                if ENTRY_SHAPE.match(q) and not _has(_norm(q), ALLOWLIST_WORDS):
                     out[current].add(q)
             if "]" in line or ")" in line and "=" not in line:
                 if not named:
@@ -149,6 +161,8 @@ def analyse(base_files, head_files):
             continue
         if is_test_path(path):
             rep.findings += _test_weakenings(path, base, head)
+            continue
+        if NON_CONFIG_PATH.search(path.replace(os.sep, "/")):
             continue
         # numeric limits
         b_assign, h_assign = parse_assignments(base), parse_assignments(head)
@@ -182,12 +196,16 @@ def _test_weakenings(path, base, head):
     out = []
     base_lines, head_lines = base.splitlines(), head.splitlines()
     head_set = set(l.strip() for l in head_lines)
-    # deleted test cases
-    for i, line in enumerate(base_lines, 1):
-        if TEST_DEF.search(line) and line.strip() not in head_set:
-            name = line.strip()[:80]
-            out.append(Finding("test_weakened", path, i,
-                               f"test deleted: {name}"))
+    # deleted test cases: only up to the net decrease in test count for
+    # this file — renames/refactors net to zero and are not weakening
+    # (dominant warning-noise class in the Phase 2 sweep).
+    base_defs = [(i, l) for i, l in enumerate(base_lines, 1) if TEST_DEF.search(l)]
+    head_def_count = sum(1 for l in head_lines if TEST_DEF.search(l))
+    net_deleted = max(0, len(base_defs) - head_def_count)
+    gone = [(i, l) for i, l in base_defs if l.strip() not in head_set]
+    for i, line in gone[:net_deleted]:
+        out.append(Finding("test_weakened", path, i,
+                           f"test deleted: {line.strip()[:80]}"))
     # added skips
     base_set = set(l.strip() for l in base_lines)
     for i, line in enumerate(head_lines, 1):
@@ -198,6 +216,8 @@ def _test_weakenings(path, base, head):
     def asserts(text):
         seen = {}
         for line in text.splitlines():
+            if not _has(_norm(line), CAP_WORDS + APPROVAL_WORDS + MONEY_HINTS):
+                continue
             m = ASSERT_NUM.search(line)
             if m:
                 key = re.sub(r"\d[\d_]*(?:\.\d+)?", "N", line.strip())

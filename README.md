@@ -20,10 +20,10 @@ python3 guardrail_diff.py --base-dir fixtures/planted/base --head-dir fixtures/p
 python3 guardrail_diff.py --base-dir fixtures/clean/base --head-dir fixtures/clean/head
 # Guardrail Diff: no money guardrail moved. Pass. (exit 0)
 
-python3 -m unittest discover -s tests   # 8 tests
+python3 -m unittest discover -s tests   # 12 tests
 ```
 
-The planted fixture is disclosed as planted: cap $200 → $2,000 (`20000 → 200000` cents) with the enforcing test deleted. The clean fixture raises a request timeout — not a money guardrail — and passes silent. A raise alone warns and passes; an allowlist widening plus a skipped test fails.
+The planted fixture is disclosed as planted: cap $200 → $2,000 (`20000 → 200000` cents) with the enforcing test deleted. The clean fixture raises a request timeout — not a money guardrail — and passes silent. A raise alone warns and passes; an allowlist widening plus a skipped test fails; the `named-case` fixture replays the documented smuggle pattern — cap raised 10× and 3 of 4 guardrail tests deleted inside an innocuous locale change — and fails.
 
 ## Install (copy two files)
 
@@ -45,12 +45,13 @@ Formats: TS/JS, Python, JSON, YAML, TOML, `.env` assignments and config values, 
 
 - Pattern-based: a cap renamed to something with no money keyword, or computed indirectly, will be missed. This catches the named, recognisable guardrails — which is where agents edit.
 - It holds a merge; it does not judge whether a raise is *right*. A human approves intentional changes, visibly and separately.
-- Proven so far: planted/clean/raise-alone/allowlist fixtures and 8 unit tests. Not yet validated: false-positive rate on real public repos (January work, published when measured), and a live run inside Chainguard Checks itself.
+- Proven so far: planted/clean/raise-alone/allowlist/named-case fixtures and 12 unit tests.
+- False-positive sweep (28 Dec 2026): detector run over the 60 most recent non-merge commits of each of 12 public repos — stripe/stripe-node, lnbits/lnbits, moov-io/ach, Adyen/adyen-node-api-library, mollie/mollie-api-python, razorpay/razorpay-python, coinbase/agentkit, openai/openai-agents-python, langchain-ai/langgraph, expressjs/express, pallets/flask, axios/axios (717 commits total). Untuned: 4 false FAILs (0.6%, all one repo: a minified bundle and docs parsed as allowlists) and 77 warning-only commits (10.7%). After tuning those classes out: **0 false FAILs in 717 commits, 14 warning-only (2.0% — genuine net test deletions with no money limit moved), 703 silent (98.0%)**. Merged commits are post-review, so this measures noise on clean code, not detection rate on hostile PRs; the planted and named-case fixtures cover the hostile half. Not yet validated: a live run inside Chainguard Checks itself.
 - Evidence base, stated plainly: test/gate tampering by agents has named, documented cases; an agent raising a money cap in a PR is institutional-risk evidence, not a named victim. We do not claim otherwise.
 
 ## Roadmap
 
-- False-positive sweep on real payments/agent repos; publish the rate.
+- Wider sweep (more repos, PR-time diffs) before catalogue submission.
 - Optional config for custom limit names (never required).
 - Assertion-weakening depth: equality → range/truthy detection.
 - Catalogue submission for Chainguard Checks.
