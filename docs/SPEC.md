@@ -6,7 +6,10 @@
 - Runtime: fresh microVM per check, BusyBox+tar base; every tool incl. `git` must be declared in packages.
 - Network: none unless `network.egress` lists hosts. Guardrail Diff declares none.
 - Diff inputs: repo history is in the VM; `CHAINGUARD_BASE_REVISION` = base commit (HEAD^1),
-  `HEAD` = test-merge commit, `HEAD^2` = PR head. Documented: `git diff "$CHAINGUARD_BASE_REVISION"`.
+  `HEAD` = test-merge commit, `HEAD^2` = PR head. Documented: `git diff "$CHAINGUARD_BASE_REVISION" HEAD`.
+  The script diffs base..`HEAD` (test-merge tree), never base..`HEAD^2`: a two-dot diff against
+  the PR head counts base-branch additions made after the PR branched as PR deletions and
+  false-FAILs stale branches (advanced-base regression test covers this).
 - Output contract: exit code decides pass/fail; `::error file=,line=::` / `::warning` lines become
   PR annotations (max 50, last 1 MiB of log); annotations alone never change pass/fail.
 - Config is read from the PR itself — a PR can change the checks that judge it (the clause this builds from).

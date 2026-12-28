@@ -7,4 +7,5 @@ checks:
       Fails a PR that raises money caps or approval thresholds, or widens
       payout allowlists, while weakening or deleting the guardrail tests
       in the same PR. Deterministic, no network, no config required.
+    timeout: 5m
     cmd: python3 guardrail_diff.py
