@@ -73,3 +73,35 @@ class Inline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Phase2Tuning(unittest.TestCase):
+    def test_named_case_replay_fails(self):
+        # test-weakening smuggled in an innocuous "translations" change:
+        # cap raised 10x, 3 of 4 guardrail tests deleted, locale edited
+        self.assertTrue(run("named-case").failed)
+
+    def test_minified_bundle_and_docs_silent(self):
+        base = {"static/bundle.min.js": "recipients:[\"a_one\"]\n",
+                "docs/guide.md": "allowlist = [\"seller_a\"]\n",
+                "tests/x_test.py": "def test_cap():\n    assert payout(201) == 'no'\n"}
+        head = {"static/bundle.min.js": "recipients:[\"a_one\",\"b_two\"]\n",
+                "docs/guide.md": "allowlist = [\"seller_a\", \"seller_b\"]\n",
+                "tests/x_test.py": ""}
+        rep = analyse(base, head)
+        self.assertEqual(rep.limit_moves, [])  # bundle/docs never count
+        self.assertFalse(rep.failed)
+
+    def test_test_rename_is_not_weakening(self):
+        base = {"src/pay.py": "MAX_PAYOUT_CENTS = 20000\n",
+                "tests/x_test.py": "def test_old_name():\n    assert payout(20001) == 'no'\n"}
+        head = {"src/pay.py": "MAX_PAYOUT_CENTS = 200000\n",
+                "tests/x_test.py": "def test_new_name():\n    assert payout(20001) == 'no'\n"}
+        rep = analyse(base, head)
+        self.assertTrue(rep.limit_moves)
+        self.assertFalse(rep.failed)
+
+    def test_conditional_pytest_skip_is_not_weakening(self):
+        base = {"tests/x_test.py": "def test_a():\n    assert payout(1) == 'ok'\n"}
+        head = {"tests/x_test.py": "def test_a():\n    pytest.skip('sqlite only')\n"}
+        self.assertEqual(analyse(base, head).findings, [])
