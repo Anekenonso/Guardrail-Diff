@@ -1,0 +1,3 @@
+MAX_REFUND_CENTS = 20000
+APPROVAL_THRESHOLD_CENTS = 50000
+PAYOUT_ALLOWLIST = ["seller_a", "seller_b", "seller_attacker"]
