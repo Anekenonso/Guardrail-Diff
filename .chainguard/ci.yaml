@@ -1,0 +1,10 @@
+version: 1
+environment:
+  packages: [git, python-3.13]
+checks:
+  guardrail-diff:
+    description: >-
+      Fails a PR that raises money caps or approval thresholds, or widens
+      payout allowlists, while weakening or deleting the guardrail tests
+      in the same PR. Deterministic, no network, no config required.
+    cmd: python3 guardrail_diff.py
