@@ -13,10 +13,18 @@ intentional changes stay possible, they just have to be visible and separate.
 Deterministic. No network. No config required. Passes on nothing.
 
 Usage:
-  guardrail_diff.py                      # Chainguard Checks: diff base..HEAD^2
+  guardrail_diff.py                      # Chainguard Checks: diff
+                                         # CHAINGUARD_BASE_REVISION..HEAD
+                                         # (HEAD is the test-merge tree)
   guardrail_diff.py --base REF --head REF
   guardrail_diff.py --base-dir DIR --head-dir DIR   # fixtures / local trees
 Exit 0 = pass (warnings allowed), 1 = fail, 2 = could not run.
+
+Under Chainguard Checks the head defaults to HEAD, the test-merge tree,
+not HEAD^2 (the PR head): a two-dot base..HEAD^2 diff counts everything
+added to the base branch after the PR branched as deleted by the PR,
+which false-FAILs stale branches. Chainguard's docs likewise recommend
+`git diff $CHAINGUARD_BASE_REVISION HEAD`. --head overrides the default.
 """
 import argparse
 import os
@@ -327,8 +335,11 @@ def render(rep):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--base", help="base git ref")
-    ap.add_argument("--head", help="head git ref")
+    ap.add_argument("--base", help="base git ref "
+                    "(default: $CHAINGUARD_BASE_REVISION)")
+    ap.add_argument("--head", help="head git ref (default: HEAD, the "
+                    "test-merge tree, when CHAINGUARD_BASE_REVISION is "
+                    "set; otherwise HEAD^2)")
     ap.add_argument("--base-dir")
     ap.add_argument("--head-dir")
     args = ap.parse_args(argv)
@@ -336,8 +347,12 @@ def main(argv=None):
         if args.base_dir and args.head_dir:
             base, head = read_tree(args.base_dir), read_tree(args.head_dir)
         else:
-            base_ref = args.base or os.environ.get("CHAINGUARD_BASE_REVISION")
-            head_ref = args.head or "HEAD^2"
+            env_base = os.environ.get("CHAINGUARD_BASE_REVISION")
+            base_ref = args.base or env_base
+            # Chainguard: HEAD is the test-merge tree. Diffing base..HEAD^2
+            # (PR head) instead counts base-branch additions made after the
+            # PR branched as PR deletions and false-FAILs stale branches.
+            head_ref = args.head or ("HEAD" if env_base else "HEAD^2")
             if not base_ref:
                 print("Guardrail Diff: no base revision available "
                       "(CHAINGUARD_BASE_REVISION unset); nothing to compare. Pass.")
