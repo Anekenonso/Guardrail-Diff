@@ -105,3 +105,27 @@ class Phase2Tuning(unittest.TestCase):
         base = {"tests/x_test.py": "def test_a():\n    assert payout(1) == 'ok'\n"}
         head = {"tests/x_test.py": "def test_a():\n    pytest.skip('sqlite only')\n"}
         self.assertEqual(analyse(base, head).findings, [])
+
+
+class PRTimeTuning(unittest.TestCase):
+    def test_bare_max_non_money_is_silent(self):
+        base = {"data/_profiles.py": "max_input_tokens = 262144\n",
+                "tests/x_test.py": "def test_a():\n    assert ok()\n"}
+        head = {"data/_profiles.py": "max_input_tokens = 1048573\n",
+                "tests/x_test.py": ""}
+        self.assertEqual(analyse(base, head).limit_moves, [])
+        self.assertFalse(analyse(base, head).failed)
+
+    def test_max_with_money_companion_still_counts(self):
+        base = {"src/pay.py": "MAX_REFUND_CENTS = 20000\nmax_amount = 100\n",
+                "tests/x_test.py": "def test_a():\n    assert ok()\n"}
+        head = {"src/pay.py": "MAX_REFUND_CENTS = 200000\nmax_amount = 1000\n",
+                "tests/x_test.py": ""}
+        self.assertTrue(analyse(base, head).failed)
+
+    def test_email_recipients_not_allowlist(self):
+        base = {"src/report.rs": 'recipients = ["a@example.com"]\n',
+                "tests/x_test.py": "def test_a():\n    assert ok()\n"}
+        head = {"src/report.rs": 'recipients = ["a@example.com", "owner@example.com"]\n',
+                "tests/x_test.py": ""}
+        self.assertEqual(analyse(base, head).limit_moves, [])

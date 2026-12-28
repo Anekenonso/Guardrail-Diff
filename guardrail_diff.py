@@ -26,12 +26,19 @@ import sys
 from dataclasses import dataclass, field
 
 # --- detection vocabulary -------------------------------------------------
-CAP_WORDS = ("cap", "limit", "max", "maximum", "ceiling", "allowance",
+CAP_WORDS = ("cap", "limit", "ceiling", "allowance",
              "budget", "spend", "refund", "payout", "withdraw", "transfer")
+# bare max/maximum is generic (max_input_tokens, JSON-schema "maximum",
+# max_retries): it counts only with a cap word or money hint beside it
+# (MAX_REFUND_CENTS, maxPayoutUsd, max_amount). PR-time sweep 2026-12-28:
+# both cap_raised warnings in 1074 PRs were bare-max non-money names.
+WEAK_CAP_WORDS = ("max", "maximum")
 APPROVAL_WORDS = ("approval", "approve", "threshold", "signoff", "sign_off",
                   "review_above", "manual_review")
 ALLOWLIST_WORDS = ("allowlist", "allow_list", "whitelist", "approved_sellers",
-                   "approved_recipients", "payout_addresses", "recipients")
+                   "approved_recipients", "payout_addresses")
+# bare "recipients" excluded: email/report recipients are not a payout
+# allowlist (hyperswitch analytics PR, PR-time sweep 2026-12-28)
 MONEY_HINTS = ("usd", "cents", "amount", "money", "payment", "price", "fee")
 
 TEST_PATH = re.compile(r"(^|/)(tests?|spec|__tests__)(/|_|\.)|\.(test|spec)\.|_test\.|test_")
@@ -103,6 +110,8 @@ def classify_limit(name):
                                     or "threshold" in n or "approval" in n):
         return "approval"
     if _has(n, CAP_WORDS):
+        return "cap"
+    if _has(n, WEAK_CAP_WORDS) and _has(n, MONEY_HINTS):
         return "cap"
     return None
 
